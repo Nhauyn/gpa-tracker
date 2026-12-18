@@ -1,0 +1,151 @@
+/* ===== Màu và cỡ chữ dùng chung ===== */
+:root {
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --text: #1f2933;
+  --muted: #6b7280;
+  --border: #d9dde3;
+  --primary: #2563eb;
+  --good: #15803d;
+  --bad: #b91c1c;
+  --warn-bg: #fff7ed;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.page-header, main {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.page-header h1 { margin: 24px 0 4px; }
+.page-header p { margin: 0 0 16px; color: var(--muted); }
+
+/* ===== Khung các phần ===== */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+}
+.panel h2 { margin-top: 0; }
+.panel h3 { margin: 16px 0 8px; font-size: 1rem; }
+
+/* ===== Ô nhập và nút ===== */
+input {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+input.invalid { border-color: var(--bad); background: #fef2f2; }
+
+button {
+  font: inherit;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 6px;
+  background: var(--primary);
+  color: white;
+  cursor: pointer;
+}
+button:hover { filter: brightness(1.1); }
+button.secondary { background: #e5e7eb; color: var(--text); }
+button.danger { background: transparent; color: var(--bad); padding: 4px 8px; }
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.field-row label { width: 90px; }
+.field-row input { flex: 1; max-width: 320px; }
+
+/* Một dòng cột điểm trong form */
+.column-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.column-row .col-name { flex: 1; min-width: 0; max-width: 260px; }
+.column-row .col-weight { width: 70px; }
+
+.button-row { display: flex; gap: 8px; margin-top: 12px; }
+
+#weight-sum { margin: 6px 0 0; font-weight: 600; }
+#weight-sum.ok { color: var(--good); }
+#weight-sum.bad { color: var(--bad); }
+
+.error { color: var(--bad); min-height: 1.5em; margin: 8px 0 0; }
+.muted { color: var(--muted); }
+
+/* ===== Thẻ môn ===== */
+.subject-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+.subject-card header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.subject-card h3 { margin: 0; }
+.subject-card .credits { color: var(--muted); }
+.subject-card header button { margin-left: auto; }
+
+.table-wrap { overflow-x: auto; }   /* cuộn ngang trên điện thoại */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0;
+}
+th, td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+th { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+td input { width: 80px; }
+
+.cell-need { font-weight: 600; color: var(--primary); }
+
+.subject-footer label { font-weight: 600; }
+.subject-footer input { width: 90px; margin-left: 6px; }
+.subject-current { margin: 8px 0 4px; }
+
+.subject-message {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #f3f4f6;
+}
+.subject-message.good { background: #f0fdf4; color: var(--good); }
+.subject-message.bad  { background: #fef2f2; color: var(--bad); }
+.subject-message.warn { background: var(--warn-bg); }
+
+/* ===== Tổng kết ===== */
+.overall { font-size: 1.25rem; margin: 0; }
+#overall-gpa { font-weight: 700; color: var(--primary); }
+
+/* ===== Điện thoại ===== */
+@media (max-width: 560px) {
+  .field-row { flex-direction: column; align-items: stretch; gap: 4px; }
+  .field-row label { width: auto; }
+  .field-row input { max-width: none; }
+}

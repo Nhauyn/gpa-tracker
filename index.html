@@ -14,6 +14,13 @@
   </header>
 
   <main>
+    <!-- PHẦN 0: Năm học và học kỳ (JS tự vẽ danh sách) -->
+    <section class="panel">
+      <h2>Năm học và học kỳ</h2>
+      <div id="year-list"></div>
+      <button type="button" id="add-year-btn" class="secondary">+ Thêm năm học</button>
+    </section>
+
     <!-- PHẦN 1: Thêm môn mới (nhập đầu kỳ) hoặc sửa môn đã lưu -->
     <section class="panel">
       <h2 id="form-title">Thêm môn</h2>
@@ -43,19 +50,35 @@
 
     <!-- PHẦN 2: Danh sách môn (JS tự tạo các thẻ môn) -->
     <section class="panel">
-      <h2>Các môn của bạn</h2>
+      <div class="list-head">
+        <h2 id="subject-list-title">Các môn</h2>
+        <span id="semester-actions">
+          <button type="button" id="rename-semester-btn" class="secondary small">Đổi tên học kỳ</button>
+          <button type="button" id="delete-semester-btn" class="danger">Xoá học kỳ</button>
+        </span>
+      </div>
       <div id="subject-list"></div>
     </section>
 
     <!-- PHẦN 3: Tổng kết -->
     <section class="panel summary">
       <h2>Tổng kết</h2>
-      <p class="overall">GPA tổng (thang 10): <span id="overall-gpa">--</span></p>
-      <p id="overall-note" class="muted"></p>
+      <p class="muted">Thang 10, tính theo tín chỉ. Môn chưa xong dùng điểm hiện tại.</p>
+      <table class="gpa-table">
+        <tr><td>GPA <span id="semester-label">học kỳ</span></td><td id="semester-gpa">--</td></tr>
+        <tr><td>GPA <span id="year-label">năm</span></td><td id="year-gpa">--</td></tr>
+        <tr><td>GPA tích lũy (tất cả các năm)</td><td id="overall-gpa">--</td></tr>
+      </table>
 
       <div class="subject-footer">
-        <label>GPA tổng kỳ vọng:
+        <label>GPA kỳ vọng:
           <input type="number" id="overall-target" min="0" max="10" step="any" placeholder="VD: 8">
+        </label>
+        <label>cho
+          <select id="target-scope">
+            <option value="semester">học kỳ đang xem</option>
+            <option value="all">tích lũy (tất cả các năm)</option>
+          </select>
         </label>
         <p id="overall-target-message" class="subject-message"></p>
         <button type="button" id="apply-target-btn" class="secondary" hidden>Đặt mức này làm điểm kỳ vọng cho các môn chưa chốt</button>

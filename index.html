@@ -8,6 +8,51 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <h1>GPA Tracker</h1>
+  <header class="page-header">
+    <h1>GPA Tracker</h1>
+    <p>Lưu điểm, tính GPA và biết mình cần bao nhiêu điểm ở các cột còn lại.</p>
+  </header>
+
+  <main>
+    <!-- PHẦN 1: Thêm môn mới (nhập đầu kỳ) hoặc sửa môn đã lưu -->
+    <section class="panel">
+      <h2 id="form-title">Thêm môn</h2>
+      <form id="subject-form">
+        <div class="field-row">
+          <label for="subject-name">Tên môn</label>
+          <input type="text" id="subject-name" placeholder="VD: Giải tích 1">
+        </div>
+        <div class="field-row">
+          <label for="subject-credits">Số tín chỉ</label>
+          <input type="number" id="subject-credits" min="1" step="1" value="3">
+        </div>
+
+        <h3>Các cột điểm</h3>
+        <!-- JS sẽ thêm các dòng cột điểm vào đây -->
+        <div id="column-list"></div>
+        <p id="weight-sum">Tổng tỉ lệ: 0%</p>
+
+        <div class="button-row">
+          <button type="button" id="add-column-btn" class="secondary">+ Thêm cột</button>
+          <button type="button" id="save-subject-btn">Lưu môn</button>
+          <button type="button" id="cancel-edit-btn" class="secondary" hidden>Huỷ sửa</button>
+        </div>
+        <p id="form-error" class="error"></p>
+      </form>
+    </section>
+
+    <!-- PHẦN 2: Danh sách môn (JS tự tạo các thẻ môn) -->
+    <section class="panel">
+      <h2>Các môn của bạn</h2>
+      <div id="subject-list"></div>
+    </section>
+
+    <!-- PHẦN 3: Tổng kết -->
+    <section class="panel summary">
+      <h2>Tổng kết</h2>
+      <p class="overall">GPA tổng (thang 10): <span id="overall-gpa">--</span></p>
+      <p id="overall-note" class="muted"></p>
+    </section>
+  </main>
 </body>
 </html>

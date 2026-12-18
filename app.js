@@ -7,6 +7,8 @@
 //   4. Hiển thị danh sách môn và tổng kết
 //   5. Xử lý khi người dùng nhập điểm
 //   6. Năm học và học kỳ
+//   7. Kết nối với phần đồng bộ tài khoản (sync.js)
+//   8. Chuyển trang (Nhập điểm / Tổng kết GPA / Tài khoản)
 // =====================================================================
 
 // ===== 1. DỮ LIỆU VÀ LƯU TRỮ =====
@@ -78,7 +80,9 @@ function loadData() {
 }
 
 function saveData() {
+  data.updatedAt = Date.now(); // thời điểm sửa gần nhất, dùng khi đồng bộ giữa các máy
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); // object -> chuỗi JSON
+  if (window.gpaSync) window.gpaSync.schedulePush(); // đã đăng nhập thì gửi lên tài khoản
 }
 
 // Tìm học kỳ đang xem và năm chứa nó. Trả về null nếu không có.
@@ -542,7 +546,31 @@ function targetSubjects() {
   return data.targetScope === "all" ? allSubjects() : currentSubjects();
 }
 
+// Bảng GPA của từng năm và từng học kỳ (trang Tổng kết)
+function renderHistory() {
+  const row = (label, subjects, className) => {
+    const { gpa, credits } = gpaOf(subjects);
+    return `<tr class="${className}">
+      <td>${label}</td>
+      <td class="num">${subjects.length}</td>
+      <td class="num">${fmt(credits)}</td>
+      <td class="num">${gpa === null ? "--" : fmt(gpa)}</td>
+    </tr>`;
+  };
+  const rows = data.years.map(year =>
+    row(escapeHtml(year.name), yearSubjects(year), "year-row") +
+    year.semesters.map(semester => row(`&nbsp;&nbsp;&nbsp;${escapeHtml(semester.name)}`, semester.subjects, "")).join("")
+  ).join("");
+  document.getElementById("history-table").innerHTML = data.years.length === 0
+    ? `<p class="muted">Chưa có năm học nào.</p>`
+    : `<table>
+        <thead><tr><th>Năm / học kỳ</th><th class="num">Số môn</th><th class="num">Tín chỉ có điểm</th><th class="num">GPA</th></tr></thead>
+        <tbody>${rows}${row("<strong>Tích lũy</strong>", allSubjects(), "year-row")}</tbody>
+      </table>`;
+}
+
 function refreshOverall() {
+  renderHistory();
   const place = currentPlace();
   const show = (id, result) => {
     document.getElementById(id).textContent = result.gpa === null ? "--" : `${fmt(result.gpa)} (${fmt(result.credits)} tín chỉ)`;
@@ -819,6 +847,51 @@ document.getElementById("delete-semester-btn").addEventListener("click", () => {
   renderAll();
 });
 
+// ===== 7. KẾT NỐI VỚI ĐỒNG BỘ TÀI KHOẢN =====
+// sync.js (phần đăng nhập Firebase) gọi các hàm này để đọc và thay dữ liệu.
+window.gpaApp = {
+  getData() {
+    return data;
+  },
+
+  // Thay toàn bộ dữ liệu bằng bản từ tài khoản (hoặc bản trống khi đăng xuất)
+  replaceData(newData) {
+    const selected = data.selectedSemesterId;
+    data = newData;
+    // Giữ học kỳ đang xem nếu vẫn còn, không thì chọn học kỳ đầu tiên
+    const ids = data.years.flatMap(y => y.semesters.map(s => s.id));
+    data.selectedSemesterId = ids.includes(selected) ? selected : (ids[0] ?? null);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); // chỉ lưu máy này, không gửi lại lên mạng
+    resetForm();
+    renderAll();
+  },
+
+  // Dữ liệu trống ban đầu (dùng khi đăng xuất)
+  emptyData() {
+    const year = newYear("Năm 1");
+    return { years: [year], selectedSemesterId: year.semesters[0].id, overallTarget: null, targetScope: "semester", updatedAt: 0 };
+  },
+};
+
+// ===== 8. CHUYỂN TRANG =====
+// Cả 3 "trang" nằm trong cùng file HTML; phần sau dấu # trên địa chỉ cho biết đang xem trang nào.
+// Nhờ vậy dữ liệu và trạng thái đăng nhập không phải tải lại mỗi lần chuyển trang,
+// mà nút Quay lại của trình duyệt vẫn dùng được.
+const VIEWS = ["diem", "tong-ket", "tai-khoan"];
+
+function showView() {
+  const hash = location.hash.slice(1);
+  const name = VIEWS.includes(hash) ? hash : "diem";
+  for (const view of VIEWS) {
+    document.getElementById(`view-${view}`).hidden = view !== name;
+  }
+  for (const link of document.querySelectorAll(".tabs a")) {
+    link.classList.toggle("active", link.dataset.view === name);
+  }
+}
+window.addEventListener("hashchange", showView);
+
 // ===== KHỞI ĐỘNG =====
 resetForm();
 renderAll();
+showView();

@@ -192,3 +192,28 @@ button.small { padding: 4px 10px; }
   .field-row label { width: auto; }
   .field-row input { max-width: none; }
 }
+
+/* ===== Thanh chuyển trang ===== */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.tabs a {
+  padding: 8px 14px;
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+}
+.tabs a:hover { color: var(--text); }
+.tabs a.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.view[hidden] { display: none; }
+
+/* ===== Bảng GPA từng học kỳ ===== */
+#history-table tr.year-row td { font-weight: 700; background: #f9fafb; }
+#history-table td.num, #history-table th.num { text-align: right; }
+
+/* ===== Tài khoản ===== */
+.account-status { font-weight: 600; }

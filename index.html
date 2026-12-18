@@ -6,14 +6,23 @@
   <title>GPA Tracker</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
+  <script src="sync.js" type="module"></script>
 </head>
 <body>
   <header class="page-header">
     <h1>GPA Tracker</h1>
     <p>Lưu điểm, tính GPA và biết mình cần bao nhiêu điểm ở các cột còn lại.</p>
+    <!-- Thanh chuyển trang: mỗi trang có địa chỉ riêng (#diem, #tong-ket, #tai-khoan) -->
+    <nav class="tabs">
+      <a href="#diem" data-view="diem">Nhập điểm</a>
+      <a href="#tong-ket" data-view="tong-ket">Tổng kết GPA</a>
+      <a href="#tai-khoan" data-view="tai-khoan">Tài khoản</a>
+    </nav>
   </header>
 
   <main>
+  <!-- ========== TRANG 1: NHẬP ĐIỂM ========== -->
+  <div id="view-diem" class="view">
     <!-- PHẦN 0: Năm học và học kỳ (JS tự vẽ danh sách) -->
     <section class="panel">
       <h2>Năm học và học kỳ</h2>
@@ -59,8 +68,10 @@
       </div>
       <div id="subject-list"></div>
     </section>
+  </div>
 
-    <!-- PHẦN 3: Tổng kết -->
+  <!-- ========== TRANG 2: TỔNG KẾT GPA ========== -->
+  <div id="view-tong-ket" class="view" hidden>
     <section class="panel summary">
       <h2>Tổng kết</h2>
       <p class="muted">Thang 10, tính theo tín chỉ. Môn chưa xong dùng điểm hiện tại.</p>
@@ -84,6 +95,27 @@
         <button type="button" id="apply-target-btn" class="secondary" hidden>Đặt mức này làm điểm kỳ vọng cho các môn chưa chốt</button>
       </div>
     </section>
+
+    <section class="panel">
+      <h2>GPA từng học kỳ</h2>
+      <!-- JS tự vẽ bảng -->
+      <div class="table-wrap" id="history-table"></div>
+    </section>
+  </div>
+
+  <!-- ========== TRANG 3: TÀI KHOẢN ========== -->
+  <div id="view-tai-khoan" class="view" hidden>
+    <section class="panel">
+      <h2>Tài khoản</h2>
+      <p>Đăng nhập bằng Google để dùng cùng một dữ liệu trên mọi máy: nhập ở máy này, mở máy khác là thấy.</p>
+      <p id="account-status" class="account-status">Đang kiểm tra…</p>
+      <div class="button-row">
+        <button type="button" id="login-btn" hidden>Đăng nhập bằng Google</button>
+        <button type="button" id="logout-btn" class="secondary" hidden>Đăng xuất</button>
+      </div>
+      <p class="muted">Chỉ chính bạn đọc và sửa được dữ liệu của mình. Khi đăng xuất, dữ liệu được xoá khỏi máy đó nhưng vẫn còn trên tài khoản.</p>
+    </section>
+  </div>
   </main>
 </body>
 </html>

@@ -156,8 +156,35 @@ tr.locked td input { background: #f3f4f6; color: var(--text); border-color: tran
 .subject-message.warn { background: var(--warn-bg); }
 
 /* ===== Tổng kết ===== */
-.overall { font-size: 1.25rem; margin: 0; }
-#overall-gpa { font-weight: 700; color: var(--primary); }
+.gpa-table { width: auto; margin: 4px 0 12px; }
+.gpa-table td { border: none; padding: 4px 16px 4px 0; font-size: 1.05rem; }
+.gpa-table td:last-child { font-weight: 700; color: var(--primary); }
+select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.subject-footer label + label { margin-left: 8px; }
+
+/* ===== Năm học và học kỳ ===== */
+.year { border-bottom: 1px solid var(--border); padding: 8px 0 12px; margin-bottom: 8px; }
+.year-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.year-buttons { margin-left: auto; display: flex; gap: 6px; }
+button.small { padding: 4px 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: #f3f4f6;
+  color: var(--text);
+  border: 2px solid transparent;
+  padding: 6px 12px;
+}
+.chip small { color: var(--muted); font-size: 0.78rem; }
+.chip.active { background: #eff6ff; border-color: var(--primary); }
+#add-year-btn { margin-top: 4px; }
+
+.list-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.list-head h2 { margin: 0; }
+#semester-actions { margin-left: auto; display: flex; gap: 6px; }
+#semester-actions[hidden] { display: none; }
 
 /* ===== Điện thoại ===== */
 @media (max-width: 560px) {

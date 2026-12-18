@@ -6,13 +6,27 @@
 //   3. Form thêm môn
 //   4. Hiển thị danh sách môn và tổng kết
 //   5. Xử lý khi người dùng nhập điểm
+//   6. Năm học và học kỳ
 // =====================================================================
 
 // ===== 1. DỮ LIỆU VÀ LƯU TRỮ =====
 
-const STORAGE_KEY = "gpa-tracker-data";
+const STORAGE_KEY = "gpa-tracker-v2";
 const MAX_SCORE = 10; // thang điểm 10
 
+// Toàn bộ dữ liệu nằm trong MỘT object (sau này dễ đồng bộ lên mạng):
+// data = {
+//   years: [
+//     { id, name: "Năm 1", semesters: [
+//         { id, name: "Học kỳ 1", subjects: [ ...các môn... ] },
+//         { id, name: "Học kỳ 2", subjects: [] }
+//     ] }
+//   ],
+//   selectedSemesterId: "...",   // học kỳ đang xem
+//   overallTarget: 8,            // GPA kỳ vọng (null nếu chưa đặt)
+//   targetScope: "semester"      // kỳ vọng cho "semester" (học kỳ đang xem) hay "all" (tích lũy)
+// }
+//
 // Cấu trúc một môn (giống struct trong C++):
 // {
 //   id: "abc123",
@@ -25,29 +39,70 @@ const MAX_SCORE = 10; // thang điểm 10
 //     { id: "x3", name: "Bài tập", weight: 20, score: null, bonus: 0, locked: false } // null = chưa có điểm
 //   ]
 // }
-let subjects = loadSubjects();
+let data = loadData();
 
-function loadSubjects() {
+function newYear(name) {
+  return {
+    id: newId(),
+    name,
+    semesters: [
+      { id: newId(), name: "Học kỳ 1", subjects: [] },
+      { id: newId(), name: "Học kỳ 2", subjects: [] },
+    ],
+  };
+}
+
+function loadData() {
   const text = localStorage.getItem(STORAGE_KEY);
-  if (!text) return [];
-  try {
-    return JSON.parse(text); // chuỗi JSON -> mảng object
-  } catch {
-    return []; // dữ liệu hỏng thì bắt đầu lại từ đầu
+  if (text) {
+    try {
+      return JSON.parse(text); // chuỗi JSON -> object
+    } catch {
+      // dữ liệu hỏng: bỏ qua, tạo mới ở dưới
+    }
   }
+  // Chưa có dữ liệu bản mới: tạo "Năm 1" và chuyển các môn của bản cũ (nếu có) vào Học kỳ 1
+  const year = newYear("Năm 1");
+  let oldSubjects = [];
+  try {
+    oldSubjects = JSON.parse(localStorage.getItem("gpa-tracker-data")) || [];
+  } catch {}
+  year.semesters[0].subjects = oldSubjects;
+  const oldTarget = localStorage.getItem("gpa-tracker-overall-target");
+  return {
+    years: [year],
+    selectedSemesterId: year.semesters[0].id,
+    overallTarget: oldTarget === null ? null : Number(oldTarget),
+    targetScope: "semester",
+  };
 }
 
-function saveSubjects() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(subjects)); // mảng -> chuỗi JSON
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); // object -> chuỗi JSON
 }
 
-// GPA tổng kỳ vọng lưu riêng (null nếu chưa đặt)
-const TARGET_KEY = "gpa-tracker-overall-target";
-let overallTarget = localStorage.getItem(TARGET_KEY) === null ? null : Number(localStorage.getItem(TARGET_KEY));
+// Tìm học kỳ đang xem và năm chứa nó. Trả về null nếu không có.
+function currentPlace() {
+  for (const year of data.years) {
+    for (const semester of year.semesters) {
+      if (semester.id === data.selectedSemesterId) return { year, semester };
+    }
+  }
+  return null;
+}
 
-function saveOverallTarget() {
-  if (overallTarget === null) localStorage.removeItem(TARGET_KEY);
-  else localStorage.setItem(TARGET_KEY, String(overallTarget));
+// Các môn của học kỳ đang xem
+function currentSubjects() {
+  const place = currentPlace();
+  return place ? place.semester.subjects : [];
+}
+
+// Mọi môn của một năm / của tất cả các năm
+function yearSubjects(year) {
+  return year.semesters.flatMap(semester => semester.subjects);
+}
+function allSubjects() {
+  return data.years.flatMap(yearSubjects);
 }
 
 // Tạo id ngẫu nhiên để phân biệt các môn / các cột
@@ -98,9 +153,9 @@ function subjectStats(subject) {
   };
 }
 
-// GPA tổng = trung bình các môn, có trọng số là số tín chỉ.
+// GPA của một danh sách môn = trung bình có trọng số là số tín chỉ.
 // Chỉ tính những môn đã có ít nhất một cột điểm.
-function overallGpa() {
+function gpaOf(subjects) {
   let total = 0;
   let credits = 0;
   for (const subject of subjects) {
@@ -117,8 +172,8 @@ function overallGpa() {
 // Các môn đã chốt (mọi điểm đã khoá) có điểm cố định.
 // Các môn còn lại cần trung bình (theo tín chỉ) bao nhiêu để GPA tổng đạt mục tiêu?
 //   mục tiêu × tổng tín chỉ = Σ(điểm môn đã chốt × tín chỉ) + cần × tín chỉ các môn còn lại
-function overallRequired() {
-  if (overallTarget === null) return { status: "no-target" };
+function overallRequired(subjects) {
+  if (data.overallTarget === null) return { status: "no-target" };
   let fixedTotal = 0, fixedCredits = 0, openCredits = 0;
   for (const subject of subjects) {
     if (isFinalized(subject)) {
@@ -132,7 +187,7 @@ function overallRequired() {
   if (openCredits === 0) {
     return { status: "complete", gpa: fixedTotal / fixedCredits };
   }
-  const need = (overallTarget * (fixedCredits + openCredits) - fixedTotal) / openCredits;
+  const need = (data.overallTarget * (fixedCredits + openCredits) - fixedTotal) / openCredits;
   const base = { fixedCredits, openCredits };
   if (need <= 1e-9) return { status: "reached", ...base };
   if (need > MAX_SCORE + 1e-9) return { status: "impossible", need, ...base };
@@ -267,7 +322,8 @@ function updateWeightSum() {
 // Đặt lại form về chế độ THÊM môn mới
 function resetForm() {
   editingId = null;
-  formTitle.textContent = "Thêm môn";
+  const place = currentPlace();
+  formTitle.textContent = place ? `Thêm môn vào ${place.year.name} · ${place.semester.name}` : "Thêm môn";
   saveButton.textContent = "Lưu môn";
   cancelButton.hidden = true;
   nameInput.value = "";
@@ -320,7 +376,7 @@ document.getElementById("add-column-btn").addEventListener("click", () => addCol
 cancelButton.addEventListener("click", resetForm);
 
 saveButton.addEventListener("click", () => {
-  const form = readSubjectForm();
+  const form = currentPlace() ? readSubjectForm() : "Hãy thêm một năm học và chọn học kỳ trước.";
   if (typeof form === "string") {
     formError.textContent = form; // có lỗi
     return;
@@ -328,7 +384,7 @@ saveButton.addEventListener("click", () => {
 
   if (editingId === null) {
     // THÊM môn mới: mọi cột đều chưa có điểm
-    subjects.push({
+    currentSubjects().push({
       id: newId(),
       name: form.name,
       credits: form.credits,
@@ -337,7 +393,7 @@ saveButton.addEventListener("click", () => {
     });
   } else {
     // SỬA môn: cột cũ giữ nguyên điểm và bonus, cột mới thì chưa có điểm
-    const subject = subjects.find(s => s.id === editingId);
+    const subject = currentSubjects().find(s => s.id === editingId);
     const keptIds = form.columns.map(c => c.colId);
     const lost = subject.columns.filter(col => hasScore(col) && !keptIds.includes(col.id));
     if (lost.length > 0) {
@@ -355,7 +411,7 @@ saveButton.addEventListener("click", () => {
     });
   }
 
-  saveSubjects();
+  saveData();
   resetForm();
   renderAll();
 });
@@ -481,17 +537,26 @@ function refreshCard(card, subject) {
   }
 }
 
-function refreshOverall() {
-  const { gpa, credits } = overallGpa();
-  document.getElementById("overall-gpa").textContent = gpa === null ? "--" : fmt(gpa);
-  document.getElementById("overall-note").textContent = gpa === null
-    ? "Chưa có môn nào có điểm."
-    : `Tính theo tín chỉ, trên ${fmt(credits)} tín chỉ của các môn đã có điểm (môn chưa xong dùng điểm hiện tại).`;
+// Các môn mà GPA kỳ vọng đang áp dụng: học kỳ đang xem, hoặc tất cả (tích lũy)
+function targetSubjects() {
+  return data.targetScope === "all" ? allSubjects() : currentSubjects();
+}
 
-  const result = overallRequired();
+function refreshOverall() {
+  const place = currentPlace();
+  const show = (id, result) => {
+    document.getElementById(id).textContent = result.gpa === null ? "--" : `${fmt(result.gpa)} (${fmt(result.credits)} tín chỉ)`;
+  };
+  show("semester-gpa", gpaOf(currentSubjects()));
+  show("year-gpa", place ? gpaOf(yearSubjects(place.year)) : { gpa: null });
+  show("overall-gpa", gpaOf(allSubjects()));
+  document.getElementById("semester-label").textContent = place ? `${place.year.name} · ${place.semester.name}` : "học kỳ";
+  document.getElementById("year-label").textContent = place ? place.year.name : "năm";
+
+  const result = overallRequired(targetSubjects());
   const message = document.getElementById("overall-target-message");
   const applyButton = document.getElementById("apply-target-btn");
-  const target = overallTarget === null ? "" : fmt(overallTarget);
+  const target = data.overallTarget === null ? "" : fmt(data.overallTarget);
   applyButton.hidden = result.status !== "ok";
 
   switch (result.status) {
@@ -504,8 +569,8 @@ function refreshOverall() {
       message.textContent = "Chưa có môn nào.";
       break;
     case "complete":
-      message.className = result.gpa + 1e-9 >= overallTarget ? "subject-message good" : "subject-message bad";
-      message.textContent = `Mọi môn đã chốt điểm. GPA tổng: ${fmt(result.gpa)} (mục tiêu ${target}).`;
+      message.className = result.gpa + 1e-9 >= data.overallTarget ? "subject-message good" : "subject-message bad";
+      message.textContent = `Mọi môn đã chốt điểm. GPA: ${fmt(result.gpa)} (mục tiêu ${target}).`;
       break;
     case "reached":
       message.className = "subject-message good";
@@ -517,7 +582,7 @@ function refreshOverall() {
       break;
     case "ok":
       message.className = "subject-message warn";
-      message.textContent = `Để GPA tổng đạt ${target}, các môn chưa chốt điểm (${fmt(result.openCredits)} tín chỉ) cần trung bình ${fmt(result.need)}.` +
+      message.textContent = `Để GPA đạt ${target}, các môn chưa chốt điểm (${fmt(result.openCredits)} tín chỉ) cần trung bình ${fmt(result.need)}.` +
         (result.fixedCredits > 0 ? ` Đã tính ${fmt(result.fixedCredits)} tín chỉ của các môn đã chốt.` : "");
       break;
   }
@@ -525,8 +590,17 @@ function refreshOverall() {
 
 // Vẽ lại toàn bộ danh sách môn
 function renderAll() {
-  if (subjects.length === 0) {
-    subjectList.innerHTML = `<p class="muted">Chưa có môn nào. Thêm môn ở phần trên nhé.</p>`;
+  renderYears();
+  const place = currentPlace();
+  document.getElementById("subject-list-title").textContent =
+    place ? `Các môn · ${place.year.name} · ${place.semester.name}` : "Các môn";
+  document.getElementById("semester-actions").hidden = !place;
+
+  const subjects = currentSubjects();
+  if (!place) {
+    subjectList.innerHTML = `<p class="muted">Chưa chọn học kỳ. Thêm năm học ở phần trên nhé.</p>`;
+  } else if (subjects.length === 0) {
+    subjectList.innerHTML = `<p class="muted">Học kỳ này chưa có môn nào. Thêm môn ở phần trên nhé.</p>`;
   } else {
     subjectList.innerHTML = subjects.map(renderCard).join("");
     for (const subject of subjects) {
@@ -552,7 +626,7 @@ subjectList.addEventListener("input", event => {
   if (!field) return;
 
   const card = input.closest(".subject-card");
-  const subject = subjects.find(s => s.id === card.dataset.subjectId);
+  const subject = currentSubjects().find(s => s.id === card.dataset.subjectId);
 
   // Điểm, bonus và điểm kỳ vọng đều nằm trong khoảng 0–10
   const value = readNumber(input, 0, MAX_SCORE);
@@ -568,7 +642,7 @@ subjectList.addEventListener("input", event => {
     col[field] = field === "bonus" ? (value ?? 0) : value;
   }
 
-  saveSubjects();
+  saveData();
   refreshCard(card, subject);
   refreshOverall();
 });
@@ -577,45 +651,171 @@ subjectList.addEventListener("click", event => {
   const action = event.target.dataset.action;
   if (!action) return;
   const card = event.target.closest(".subject-card");
-  const subject = subjects.find(s => s.id === card.dataset.subjectId);
+  if (!card) return;
+  const subject = currentSubjects().find(s => s.id === card.dataset.subjectId);
 
   if (action === "lock") {
     const col = subject.columns.find(c => c.id === event.target.closest("tr").dataset.colId);
     if (col.locked && !confirm(`Mở khoá điểm "${col.name}"? Điểm này sẽ thành điểm dự đoán và sửa được.`)) return;
     col.locked = !col.locked;
-    saveSubjects();
+    saveData();
     renderAll(); // vẽ lại để bật/tắt ô nhập
   } else if (action === "edit") {
     startEdit(subject);
   } else if (action === "delete") {
     if (!confirm(`Xoá môn "${subject.name}"? Không thể hoàn tác.`)) return;
-    subjects = subjects.filter(s => s !== subject);
+    const list = currentSubjects();
+    list.splice(list.indexOf(subject), 1); // xoá phần tử khỏi mảng (giống vector::erase)
     if (editingId === subject.id) resetForm(); // đang sửa đúng môn này thì thoát chế độ sửa
-    saveSubjects();
+    saveData();
     renderAll();
   }
 });
 
 // Ô GPA tổng kỳ vọng
 const overallTargetInput = document.getElementById("overall-target");
-overallTargetInput.value = overallTarget ?? "";
+overallTargetInput.value = data.overallTarget ?? "";
 overallTargetInput.addEventListener("input", () => {
   const value = readNumber(overallTargetInput, 0, MAX_SCORE);
   overallTargetInput.classList.toggle("invalid", value === undefined);
   if (value === undefined) return;
-  overallTarget = value;
-  saveOverallTarget();
+  data.overallTarget = value;
+  saveData();
+  refreshOverall();
+});
+
+// Chọn phạm vi GPA kỳ vọng: học kỳ này / tích lũy
+const targetScopeSelect = document.getElementById("target-scope");
+targetScopeSelect.value = data.targetScope;
+targetScopeSelect.addEventListener("change", () => {
+  data.targetScope = targetScopeSelect.value;
+  saveData();
   refreshOverall();
 });
 
 // Đặt điểm kỳ vọng của mọi môn chưa chốt bằng mức trung bình cần đạt
 document.getElementById("apply-target-btn").addEventListener("click", () => {
-  const result = overallRequired();
+  const result = overallRequired(targetSubjects());
   if (result.status !== "ok") return;
-  for (const subject of subjects) {
+  for (const subject of targetSubjects()) {
     if (!isFinalized(subject)) subject.target = result.need;
   }
-  saveSubjects();
+  saveData();
+  renderAll();
+});
+
+// ===== 6. NĂM HỌC VÀ HỌC KỲ =====
+
+const yearList = document.getElementById("year-list");
+const MAX_SEMESTERS = 3;
+
+// Vẽ danh sách năm học, mỗi năm có các nút học kỳ kèm GPA
+function renderYears() {
+  if (data.years.length === 0) {
+    yearList.innerHTML = `<p class="muted">Chưa có năm học nào.</p>`;
+    return;
+  }
+  yearList.innerHTML = data.years.map(year => {
+    const yearGpa = gpaOf(yearSubjects(year)).gpa;
+    const chips = year.semesters.map(semester => {
+      const { gpa } = gpaOf(semester.subjects);
+      const active = semester.id === data.selectedSemesterId ? "active" : "";
+      return `
+        <button type="button" class="chip ${active}" data-action="select-semester" data-semester-id="${semester.id}">
+          ${escapeHtml(semester.name)}
+          <small>${semester.subjects.length} môn · GPA ${gpa === null ? "--" : fmt(gpa)}</small>
+        </button>`;
+    }).join("");
+    const canAdd = year.semesters.length < MAX_SEMESTERS;
+    return `
+      <div class="year" data-year-id="${year.id}">
+        <div class="year-head">
+          <strong>${escapeHtml(year.name)}</strong>
+          <span class="muted">GPA năm: ${yearGpa === null ? "--" : fmt(yearGpa)}</span>
+          <span class="year-buttons">
+            ${canAdd ? `<button type="button" class="secondary small" data-action="add-semester">+ Học kỳ</button>` : ""}
+            <button type="button" class="secondary small" data-action="rename-year">Đổi tên</button>
+            <button type="button" class="danger" data-action="delete-year">Xoá năm</button>
+          </span>
+        </div>
+        <div class="chips">${chips}</div>
+      </div>`;
+  }).join("");
+}
+
+// Chuyển sang học kỳ khác: thoát chế độ sửa, vẽ lại mọi thứ
+function selectSemester(id) {
+  data.selectedSemesterId = id;
+  saveData();
+  resetForm();
+  renderAll();
+}
+
+// Hỏi tên mới bằng hộp thoại có sẵn của trình duyệt. Trả về null nếu huỷ.
+function askName(message, current) {
+  const name = prompt(message, current);
+  return name === null || name.trim() === "" ? null : name.trim();
+}
+
+document.getElementById("add-year-btn").addEventListener("click", () => {
+  const year = newYear(`Năm ${data.years.length + 1}`);
+  data.years.push(year);
+  selectSemester(year.semesters[0].id);
+});
+
+yearList.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const action = button.dataset.action;
+  const year = data.years.find(y => y.id === button.closest(".year").dataset.yearId);
+
+  if (action === "select-semester") {
+    selectSemester(button.dataset.semesterId);
+  } else if (action === "add-semester") {
+    const semester = { id: newId(), name: `Học kỳ ${year.semesters.length + 1}`, subjects: [] };
+    year.semesters.push(semester);
+    selectSemester(semester.id);
+  } else if (action === "rename-year") {
+    const name = askName("Tên năm học:", year.name);
+    if (name === null) return;
+    year.name = name;
+    saveData();
+    resetForm();
+    renderAll();
+  } else if (action === "delete-year") {
+    const count = yearSubjects(year).length;
+    if (!confirm(`Xoá "${year.name}" cùng ${count} môn bên trong? Không thể hoàn tác.`)) return;
+    const wasSelected = year.semesters.some(s => s.id === data.selectedSemesterId);
+    data.years = data.years.filter(y => y !== year);
+    if (wasSelected) {
+      const first = data.years[0]?.semesters[0];
+      data.selectedSemesterId = first ? first.id : null;
+    }
+    saveData();
+    resetForm();
+    renderAll();
+  }
+});
+
+// Đổi tên / xoá học kỳ đang xem
+document.getElementById("rename-semester-btn").addEventListener("click", () => {
+  const place = currentPlace();
+  const name = askName("Tên học kỳ:", place.semester.name);
+  if (name === null) return;
+  place.semester.name = name;
+  saveData();
+  resetForm();
+  renderAll();
+});
+
+document.getElementById("delete-semester-btn").addEventListener("click", () => {
+  const { year, semester } = currentPlace();
+  if (!confirm(`Xoá "${year.name} · ${semester.name}" cùng ${semester.subjects.length} môn bên trong? Không thể hoàn tác.`)) return;
+  year.semesters = year.semesters.filter(s => s !== semester);
+  const next = year.semesters[0] ?? data.years.flatMap(y => y.semesters)[0];
+  data.selectedSemesterId = next ? next.id : null;
+  saveData();
+  resetForm();
   renderAll();
 });
 

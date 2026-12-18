@@ -20,8 +20,9 @@ const MAX_SCORE = 10; // thang điểm 10
 //   credits: 3,
 //   target: 8,          // điểm kỳ vọng, null nếu chưa đặt
 //   columns: [
-//     { id: "x1", name: "Giữa kỳ", weight: 30, score: 7.5, bonus: 0.5 },
-//     { id: "x2", name: "Cuối kỳ", weight: 50, score: null, bonus: 0 }  // null = chưa có điểm
+//     { id: "x1", name: "Giữa kỳ", weight: 30, score: 7.5, bonus: 0.5, locked: true },
+//     { id: "x2", name: "Cuối kỳ", weight: 50, score: 6, bonus: 0, locked: false },   // điểm dự đoán
+//     { id: "x3", name: "Bài tập", weight: 20, score: null, bonus: 0, locked: false } // null = chưa có điểm
 //   ]
 // }
 let subjects = loadSubjects();
@@ -40,6 +41,15 @@ function saveSubjects() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(subjects)); // mảng -> chuỗi JSON
 }
 
+// GPA tổng kỳ vọng lưu riêng (null nếu chưa đặt)
+const TARGET_KEY = "gpa-tracker-overall-target";
+let overallTarget = localStorage.getItem(TARGET_KEY) === null ? null : Number(localStorage.getItem(TARGET_KEY));
+
+function saveOverallTarget() {
+  if (overallTarget === null) localStorage.removeItem(TARGET_KEY);
+  else localStorage.setItem(TARGET_KEY, String(overallTarget));
+}
+
 // Tạo id ngẫu nhiên để phân biệt các môn / các cột
 function newId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -54,6 +64,16 @@ function effectiveScore(col) {
 
 function hasScore(col) {
   return col.score !== null;
+}
+
+// Điểm đã nhập nhưng chưa khoá = điểm dự đoán
+function isGuess(col) {
+  return hasScore(col) && !col.locked;
+}
+
+// Môn đã chốt: mọi cột đều có điểm và đều đã khoá (điểm chính thức)
+function isFinalized(subject) {
+  return subject.columns.every(col => hasScore(col) && col.locked);
 }
 
 // Thống kê một môn:
@@ -93,25 +113,56 @@ function overallGpa() {
   return { gpa: credits > 0 ? total / credits : null, credits };
 }
 
+// GPA TỔNG KỲ VỌNG
+// Các môn đã chốt (mọi điểm đã khoá) có điểm cố định.
+// Các môn còn lại cần trung bình (theo tín chỉ) bao nhiêu để GPA tổng đạt mục tiêu?
+//   mục tiêu × tổng tín chỉ = Σ(điểm môn đã chốt × tín chỉ) + cần × tín chỉ các môn còn lại
+function overallRequired() {
+  if (overallTarget === null) return { status: "no-target" };
+  let fixedTotal = 0, fixedCredits = 0, openCredits = 0;
+  for (const subject of subjects) {
+    if (isFinalized(subject)) {
+      fixedTotal += subjectStats(subject).current * subject.credits;
+      fixedCredits += subject.credits;
+    } else {
+      openCredits += subject.credits;
+    }
+  }
+  if (fixedCredits + openCredits === 0) return { status: "no-subjects" };
+  if (openCredits === 0) {
+    return { status: "complete", gpa: fixedTotal / fixedCredits };
+  }
+  const need = (overallTarget * (fixedCredits + openCredits) - fixedTotal) / openCredits;
+  const base = { fixedCredits, openCredits };
+  if (need <= 1e-9) return { status: "reached", ...base };
+  if (need > MAX_SCORE + 1e-9) return { status: "impossible", need, ...base };
+  return { status: "ok", need: Math.ceil(need * 100 - 1e-9) / 100, ...base };
+}
+
 // ---------------------------------------------------------------------
 // TÍNH ĐIỂM CẦN ĐẠT Ở CÁC CỘT CÒN LẠI
 //
-// Ý tưởng: mỗi cột còn lại phải "góp" một phần BẰNG NHAU vào số điểm còn thiếu.
-//   Còn thiếu R điểm, còn n cột  ->  mỗi cột góp R / n
-//   Cột có tỉ lệ w cần đạt  x = (R / n) / w
-// Vì w nằm ở mẫu số nên: tỉ lệ thấp -> cần điểm cao, tỉ lệ cao -> cần điểm thấp.
+// Quy tắc:
+//   1. Cột tỉ lệ thấp cần điểm cao hơn một chút, cột tỉ lệ cao cần thấp hơn một chút.
+//   2. Không lệch nhiều: độ lệch do hằng số SPREAD quyết định.
+//   3. Điểm cần đạt không vượt quá 10.
 //
-// Nếu một cột cần hơn 10 điểm: cho cột đó 10 điểm, trừ phần nó góp được
-// khỏi R, rồi chia lại phần còn thiếu cho các cột còn lại.
-// Nếu tất cả đều 10 mà vẫn thiếu -> không thể đạt.
+// Công thức cho cột có tỉ lệ w (dạng 0.1, 0.3, ...):
+//   điểm cần = k × w^(-SPREAD), tối đa 10
+// - w nhỏ thì w^(-SPREAD) lớn  ->  cần điểm cao hơn.
+// - SPREAD = 0: mọi cột cần điểm như nhau. SPREAD càng lớn càng lệch.
+//   Với SPREAD = 0.1, cột 10% cần cao hơn cột 60% khoảng 20%.
+// - k là "mức chung", được tìm sao cho tổng điểm vừa đủ đạt kỳ vọng.
+//   Tăng k thì tổng điểm chỉ tăng, nên dùng tìm kiếm nhị phân để tìm k nhỏ nhất.
 //
-// Bonus đã biết trước của cột chưa có điểm cũng được tính: điểm cần nhập
-// = điểm thực tế cần - bonus.
+// Bonus đã biết của cột chưa có điểm được tính vào: điểm thực tế = min(10, điểm + bonus).
 //
 // Kết quả trả về: { status, needed, maxPossible }
 //   status: "no-target" | "complete" | "reached" | "impossible" | "ok"
 //   needed: { [idCột]: điểm cần nhập }
 // ---------------------------------------------------------------------
+const SPREAD = 0.1;      // độ lệch giữa các cột (0 = bằng nhau)
+
 function requiredScores(subject) {
   const stats = subjectStats(subject);
   const remaining = subject.columns.filter(col => !hasScore(col));
@@ -119,45 +170,35 @@ function requiredScores(subject) {
   if (subject.target === null) return { status: "no-target", needed: {} };
   if (remaining.length === 0) return { status: "complete", needed: {} };
 
-  let missing = subject.target - stats.earned; // R: số điểm còn thiếu
+  const missing = subject.target - stats.earned; // số điểm còn thiếu
+  if (missing <= 1e-9) return { status: "reached", needed: {} };
+
+  // Điểm cần nhập ở một cột, với mức chung k
+  const scoreFor = (col, k) => {
+    const x = k * Math.pow(col.weight / 100, -SPREAD);
+    return Math.min(MAX_SCORE, x);
+  };
+  // Tổng điểm các cột còn lại góp được, với mức chung k
+  const gainFor = k => remaining.reduce(
+    (sum, col) => sum + (col.weight / 100) * Math.min(MAX_SCORE, scoreFor(col, k) + col.bonus), 0);
+
+  // k = MAX_SCORE thì mọi cột đều 10 (vì w^(-SPREAD) >= 1): đó là mức tối đa
+  if (gainFor(MAX_SCORE) < missing - 1e-9) {
+    return { status: "impossible", needed: {}, maxPossible: stats.earned + gainFor(MAX_SCORE) };
+  }
+
+  // Tìm kiếm nhị phân k nhỏ nhất sao cho gainFor(k) >= missing
+  let low = 0, high = MAX_SCORE;
+  for (let i = 0; i < 50; i++) {
+    const mid = (low + high) / 2;
+    if (gainFor(mid) >= missing) high = mid;
+    else low = mid;
+  }
+
+  // Làm tròn LÊN 2 chữ số để chắc chắn đủ điểm
   const needed = {};
-
-  // Đã đủ điểm rồi: các cột còn lại chỉ cần 0
-  if (missing <= 1e-9) {
-    for (const col of remaining) needed[col.id] = 0;
-    return { status: "reached", needed };
-  }
-
-  // Lặp: tìm các cột cần quá 10 điểm, "chốt" chúng ở 10, rồi chia lại
-  let open = remaining.slice(); // các cột chưa bị chốt
-  let effective = {};           // điểm thực tế (đã gồm bonus) cần ở mỗi cột
-  while (open.length > 0) {
-    const share = missing / open.length; // phần mỗi cột phải góp
-    const tooHigh = open.filter(col => share / (col.weight / 100) > MAX_SCORE);
-
-    if (tooHigh.length === 0) {
-      for (const col of open) effective[col.id] = share / (col.weight / 100);
-      open = [];
-      missing = 0;
-    } else {
-      for (const col of tooHigh) {
-        effective[col.id] = MAX_SCORE;
-        missing -= (col.weight / 100) * MAX_SCORE;
-      }
-      open = open.filter(col => !tooHigh.includes(col));
-    }
-  }
-
-  if (missing > 1e-9) {
-    // Mọi cột còn lại đều 10 mà vẫn không đủ
-    const maxPossible = subject.target - missing;
-    return { status: "impossible", needed: {}, maxPossible };
-  }
-
-  // Đổi từ điểm thực tế sang điểm cần nhập (trừ bonus), làm tròn LÊN 2 chữ số
   for (const col of remaining) {
-    const raw = Math.max(0, effective[col.id] - col.bonus);
-    needed[col.id] = Math.ceil(raw * 100 - 1e-9) / 100;
+    needed[col.id] = Math.min(MAX_SCORE, Math.ceil(scoreFor(col, high) * 100 - 1e-9) / 100);
   }
   return { status: "ok", needed };
 }
@@ -176,18 +217,28 @@ function escapeHtml(text) {
     .replaceAll('"', "&quot;");
 }
 
-// ===== 3. FORM THÊM MÔN =====
+// ===== 3. FORM THÊM / SỬA MÔN =====
+// Cùng một form dùng cho cả hai việc:
+// - editingId = null      -> đang THÊM môn mới
+// - editingId = "abc123"  -> đang SỬA môn có id đó
 
 const columnList = document.getElementById("column-list");
 const weightSumText = document.getElementById("weight-sum");
 const formError = document.getElementById("form-error");
+const formTitle = document.getElementById("form-title");
 const nameInput = document.getElementById("subject-name");
 const creditsInput = document.getElementById("subject-credits");
+const saveButton = document.getElementById("save-subject-btn");
+const cancelButton = document.getElementById("cancel-edit-btn");
 
-// Thêm một dòng "tên cột + tỉ lệ %" vào form
-function addColumnRow(name = "", weight = "") {
+let editingId = null;
+
+// Thêm một dòng "tên cột + tỉ lệ %" vào form.
+// colId: id của cột có sẵn (khi sửa môn), để giữ lại điểm đã nhập của cột đó.
+function addColumnRow(name = "", weight = "", colId = "") {
   const row = document.createElement("div");
   row.className = "column-row";
+  row.dataset.colId = colId;
   row.innerHTML = `
     <input type="text" class="col-name" placeholder="Tên cột (VD: Giữa kỳ)" value="${escapeHtml(name)}">
     <input type="number" class="col-weight" min="0" max="100" step="any" placeholder="%" value="${weight}">
@@ -213,8 +264,12 @@ function updateWeightSum() {
   weightSumText.className = Math.abs(sum - 100) < 0.01 ? "ok" : "bad";
 }
 
-// Đặt lại form về trạng thái ban đầu
+// Đặt lại form về chế độ THÊM môn mới
 function resetForm() {
+  editingId = null;
+  formTitle.textContent = "Thêm môn";
+  saveButton.textContent = "Lưu môn";
+  cancelButton.hidden = true;
   nameInput.value = "";
   creditsInput.value = 3;
   columnList.innerHTML = "";
@@ -224,7 +279,23 @@ function resetForm() {
   formError.textContent = "";
 }
 
-// Đọc form, kiểm tra hợp lệ. Trả về môn mới, hoặc chuỗi lỗi.
+// Chuyển form sang chế độ SỬA một môn có sẵn
+function startEdit(subject) {
+  editingId = subject.id;
+  formTitle.textContent = `Sửa môn: ${subject.name}`;
+  saveButton.textContent = "Cập nhật môn";
+  cancelButton.hidden = false;
+  nameInput.value = subject.name;
+  creditsInput.value = subject.credits;
+  columnList.innerHTML = "";
+  for (const col of subject.columns) addColumnRow(col.name, col.weight, col.id);
+  formError.textContent = "";
+  formTitle.scrollIntoView({ behavior: "smooth" });
+}
+
+// Đọc form, kiểm tra hợp lệ.
+// Trả về { name, credits, columns } nếu hợp lệ, hoặc chuỗi lỗi.
+// Mỗi cột trong columns có colId (rỗng nếu là cột mới thêm).
 function readSubjectForm() {
   const name = nameInput.value.trim();
   const credits = Number(creditsInput.value);
@@ -237,23 +308,53 @@ function readSubjectForm() {
     const weight = Number(row.querySelector(".col-weight").value);
     if (colName === "") return "Có cột chưa đặt tên.";
     if (!Number.isFinite(weight) || weight <= 0) return `Cột "${colName}" cần tỉ lệ lớn hơn 0%.`;
-    columns.push({ id: newId(), name: colName, weight, score: null, bonus: 0 });
+    columns.push({ colId: row.dataset.colId, name: colName, weight });
   }
   if (columns.length === 0) return "Môn cần ít nhất một cột điểm.";
   if (Math.abs(readWeightSum() - 100) >= 0.01) return "Tổng tỉ lệ các cột phải bằng 100%.";
 
-  return { id: newId(), name, credits, target: null, columns };
+  return { name, credits, columns };
 }
 
 document.getElementById("add-column-btn").addEventListener("click", () => addColumnRow());
+cancelButton.addEventListener("click", resetForm);
 
-document.getElementById("save-subject-btn").addEventListener("click", () => {
-  const result = readSubjectForm();
-  if (typeof result === "string") {
-    formError.textContent = result; // có lỗi
+saveButton.addEventListener("click", () => {
+  const form = readSubjectForm();
+  if (typeof form === "string") {
+    formError.textContent = form; // có lỗi
     return;
   }
-  subjects.push(result);
+
+  if (editingId === null) {
+    // THÊM môn mới: mọi cột đều chưa có điểm
+    subjects.push({
+      id: newId(),
+      name: form.name,
+      credits: form.credits,
+      target: null,
+      columns: form.columns.map(c => ({ id: newId(), name: c.name, weight: c.weight, score: null, bonus: 0, locked: false })),
+    });
+  } else {
+    // SỬA môn: cột cũ giữ nguyên điểm và bonus, cột mới thì chưa có điểm
+    const subject = subjects.find(s => s.id === editingId);
+    const keptIds = form.columns.map(c => c.colId);
+    const lost = subject.columns.filter(col => hasScore(col) && !keptIds.includes(col.id));
+    if (lost.length > 0) {
+      const names = lost.map(col => col.name).join(", ");
+      if (!confirm(`Các cột đã có điểm sẽ bị xoá: ${names}. Tiếp tục?`)) return;
+    }
+
+    subject.name = form.name;
+    subject.credits = form.credits;
+    subject.columns = form.columns.map(c => {
+      const old = subject.columns.find(col => col.id === c.colId);
+      return old
+        ? { ...old, name: c.name, weight: c.weight } // giữ score, bonus; đổi tên và tỉ lệ
+        : { id: newId(), name: c.name, weight: c.weight, score: null, bonus: 0, locked: false };
+    });
+  }
+
   saveSubjects();
   resetForm();
   renderAll();
@@ -274,29 +375,37 @@ const subjectList = document.getElementById("subject-list");
 
 // Tạo HTML cho một thẻ môn (chỉ tạo khung và ô nhập; số liệu do refreshCard điền)
 function renderCard(subject) {
-  const rows = subject.columns.map(col => `
-    <tr data-col-id="${col.id}">
+  // Cột đã khoá: ô nhập bị vô hiệu (disabled) để không lỡ tay sửa
+  const rows = subject.columns.map(col => {
+    const disabled = col.locked ? "disabled" : "";
+    return `
+    <tr data-col-id="${col.id}" class="${col.locked ? "locked" : ""}">
       <td>${escapeHtml(col.name)}</td>
       <td>${fmt(col.weight)}%</td>
       <td><input type="number" data-field="score" min="0" max="${MAX_SCORE}" step="any"
-                 placeholder="–" value="${col.score ?? ""}"></td>
+                 placeholder="–" value="${col.score ?? ""}" ${disabled}></td>
       <td><input type="number" data-field="bonus" min="0" step="any"
-                 placeholder="0" value="${col.bonus || ""}"></td>
+                 placeholder="0" value="${col.bonus || ""}" ${disabled}></td>
+      <td><button type="button" class="lock-btn" data-action="lock"
+                  title="${col.locked ? "Mở khoá điểm" : "Khoá: xác nhận đây là điểm chính thức"}">${col.locked ? "🔒" : "🔓"}</button></td>
       <td class="cell-effective"></td>
       <td class="cell-need"></td>
-    </tr>`).join("");
+    </tr>`;
+  }).join("");
 
   return `
     <article class="subject-card" data-subject-id="${subject.id}">
       <header>
         <h3>${escapeHtml(subject.name)}</h3>
         <span class="credits">${fmt(subject.credits)} tín chỉ</span>
+        <span class="badge" hidden>Đã chốt điểm</span>
+        <button type="button" class="secondary small" data-action="edit">Sửa</button>
         <button type="button" class="danger" data-action="delete">Xoá môn</button>
       </header>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Cột</th><th>Tỉ lệ</th><th>Điểm</th><th>Bonus</th><th>Điểm tính</th><th>Cần đạt</th></tr>
+            <tr><th>Cột</th><th>Tỉ lệ</th><th>Điểm</th><th>Bonus</th><th>Khoá</th><th>Điểm tính</th><th>Cần đạt</th></tr>
           </thead>
           <tbody>${rows}</tbody>
         </table>
@@ -306,6 +415,7 @@ function renderCard(subject) {
           <input type="number" data-field="target" min="0" max="${MAX_SCORE}" step="any"
                  placeholder="VD: 8" value="${subject.target ?? ""}">
         </label>
+        <p class="muted legend">🔒 điểm chính thức đã khoá · ô vàng: điểm dự đoán (chưa khoá)</p>
         <p class="subject-current"></p>
         <p class="subject-message"></p>
       </div>
@@ -321,18 +431,23 @@ function refreshCard(card, subject) {
   for (const col of subject.columns) {
     const row = card.querySelector(`tr[data-col-id="${col.id}"]`);
     row.querySelector(".cell-effective").textContent = hasScore(col) ? fmt(effectiveScore(col)) : "—";
+    row.querySelector('[data-field="score"]').classList.toggle("guess", isGuess(col));
+    row.querySelector(".lock-btn").disabled = !hasScore(col); // chưa có điểm thì chưa khoá được
     row.querySelector(".cell-need").textContent =
       !hasScore(col) && col.id in result.needed ? fmt(result.needed[col.id]) : "";
   }
+
+  card.querySelector(".badge").hidden = !isFinalized(subject);
+  const guessNote = subject.columns.some(isGuess) ? " <em>(có điểm dự đoán)</em>" : "";
 
   const current = card.querySelector(".subject-current");
   if (stats.current === null) {
     current.textContent = "Chưa có điểm nào.";
   } else if (stats.complete) {
-    current.innerHTML = `Điểm tổng kết: <strong>${fmt(stats.current)}</strong>`;
+    current.innerHTML = `Điểm tổng kết: <strong>${fmt(stats.current)}</strong>${guessNote}`;
   } else {
     current.innerHTML = `Điểm hiện tại: <strong>${fmt(stats.current)}</strong>
-      (trung bình trên ${fmt(stats.enteredWeight)}% đã có điểm)`;
+      (trung bình trên ${fmt(stats.enteredWeight)}% đã có điểm)${guessNote}`;
   }
 
   const message = card.querySelector(".subject-message");
@@ -361,7 +476,7 @@ function refreshCard(card, subject) {
       break;
     case "ok":
       message.className = "subject-message warn";
-      message.textContent = `Để đạt ${target}, cần nhập ít nhất số điểm ở cột "Cần đạt" (đã trừ bonus nếu có).`;
+      message.textContent = `Để đạt ${target}, hãy nhắm tới số điểm ở cột "Cần đạt" (đã tính bonus).`;
       break;
   }
 }
@@ -372,6 +487,40 @@ function refreshOverall() {
   document.getElementById("overall-note").textContent = gpa === null
     ? "Chưa có môn nào có điểm."
     : `Tính theo tín chỉ, trên ${fmt(credits)} tín chỉ của các môn đã có điểm (môn chưa xong dùng điểm hiện tại).`;
+
+  const result = overallRequired();
+  const message = document.getElementById("overall-target-message");
+  const applyButton = document.getElementById("apply-target-btn");
+  const target = overallTarget === null ? "" : fmt(overallTarget);
+  applyButton.hidden = result.status !== "ok";
+
+  switch (result.status) {
+    case "no-target":
+      message.className = "subject-message";
+      message.textContent = "Nhập GPA kỳ vọng để biết các môn chưa chốt điểm cần trung bình bao nhiêu.";
+      break;
+    case "no-subjects":
+      message.className = "subject-message";
+      message.textContent = "Chưa có môn nào.";
+      break;
+    case "complete":
+      message.className = result.gpa + 1e-9 >= overallTarget ? "subject-message good" : "subject-message bad";
+      message.textContent = `Mọi môn đã chốt điểm. GPA tổng: ${fmt(result.gpa)} (mục tiêu ${target}).`;
+      break;
+    case "reached":
+      message.className = "subject-message good";
+      message.textContent = `Bạn đã chắc chắn đạt GPA ${target} nhờ các môn đã chốt.`;
+      break;
+    case "impossible":
+      message.className = "subject-message bad";
+      message.textContent = `Không thể đạt ${target}: các môn còn lại (${fmt(result.openCredits)} tín chỉ) sẽ cần trung bình ${fmt(result.need)}, quá 10.`;
+      break;
+    case "ok":
+      message.className = "subject-message warn";
+      message.textContent = `Để GPA tổng đạt ${target}, các môn chưa chốt điểm (${fmt(result.openCredits)} tín chỉ) cần trung bình ${fmt(result.need)}.` +
+        (result.fixedCredits > 0 ? ` Đã tính ${fmt(result.fixedCredits)} tín chỉ của các môn đã chốt.` : "");
+      break;
+  }
 }
 
 // Vẽ lại toàn bộ danh sách môn
@@ -425,11 +574,47 @@ subjectList.addEventListener("input", event => {
 });
 
 subjectList.addEventListener("click", event => {
-  if (event.target.dataset.action !== "delete") return;
+  const action = event.target.dataset.action;
+  if (!action) return;
   const card = event.target.closest(".subject-card");
   const subject = subjects.find(s => s.id === card.dataset.subjectId);
-  if (!confirm(`Xoá môn "${subject.name}"? Không thể hoàn tác.`)) return;
-  subjects = subjects.filter(s => s !== subject);
+
+  if (action === "lock") {
+    const col = subject.columns.find(c => c.id === event.target.closest("tr").dataset.colId);
+    if (col.locked && !confirm(`Mở khoá điểm "${col.name}"? Điểm này sẽ thành điểm dự đoán và sửa được.`)) return;
+    col.locked = !col.locked;
+    saveSubjects();
+    renderAll(); // vẽ lại để bật/tắt ô nhập
+  } else if (action === "edit") {
+    startEdit(subject);
+  } else if (action === "delete") {
+    if (!confirm(`Xoá môn "${subject.name}"? Không thể hoàn tác.`)) return;
+    subjects = subjects.filter(s => s !== subject);
+    if (editingId === subject.id) resetForm(); // đang sửa đúng môn này thì thoát chế độ sửa
+    saveSubjects();
+    renderAll();
+  }
+});
+
+// Ô GPA tổng kỳ vọng
+const overallTargetInput = document.getElementById("overall-target");
+overallTargetInput.value = overallTarget ?? "";
+overallTargetInput.addEventListener("input", () => {
+  const value = readNumber(overallTargetInput, 0, MAX_SCORE);
+  overallTargetInput.classList.toggle("invalid", value === undefined);
+  if (value === undefined) return;
+  overallTarget = value;
+  saveOverallTarget();
+  refreshOverall();
+});
+
+// Đặt điểm kỳ vọng của mọi môn chưa chốt bằng mức trung bình cần đạt
+document.getElementById("apply-target-btn").addEventListener("click", () => {
+  const result = overallRequired();
+  if (result.status !== "ok") return;
+  for (const subject of subjects) {
+    if (!isFinalized(subject)) subject.target = result.need;
+  }
   saveSubjects();
   renderAll();
 });

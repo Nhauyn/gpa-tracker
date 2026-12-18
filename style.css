@@ -63,6 +63,7 @@ button {
 button:hover { filter: brightness(1.1); }
 button.secondary { background: #e5e7eb; color: var(--text); }
 button.danger { background: transparent; color: var(--bad); padding: 4px 8px; }
+button[hidden] { display: none; }
 
 .field-row {
   display: flex;
@@ -106,7 +107,7 @@ button.danger { background: transparent; color: var(--bad); padding: 4px 8px; }
 }
 .subject-card h3 { margin: 0; }
 .subject-card .credits { color: var(--muted); }
-.subject-card header button { margin-left: auto; }
+.subject-card header button.small { margin-left: auto; padding: 4px 10px; }
 
 .table-wrap { overflow-x: auto; }   /* cuộn ngang trên điện thoại */
 table {
@@ -124,6 +125,21 @@ th { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
 td input { width: 80px; }
 
 .cell-need { font-weight: 600; color: var(--primary); }
+
+/* Điểm dự đoán (chưa khoá) và điểm đã khoá */
+td input.guess { background: #fefce8; border-color: #eab308; }
+tr.locked td input { background: #f3f4f6; color: var(--text); border-color: transparent; }
+.lock-btn { background: transparent; padding: 2px 6px; font-size: 1.05rem; }
+.lock-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.badge {
+  font-size: 0.8rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: var(--good);
+}
+.legend { font-size: 0.85rem; margin: 4px 0 0; }
+#apply-target-btn { margin-top: 8px; }
 
 .subject-footer label { font-weight: 600; }
 .subject-footer input { width: 90px; margin-left: 6px; }

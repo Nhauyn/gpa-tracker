@@ -11,7 +11,10 @@ Xem trang: https://nhauyn.github.io/gpa-tracker
 - Sửa môn đã lưu (tên, tín chỉ, thêm/xoá/đổi tỉ lệ cột); điểm đã nhập của các cột cũ được giữ lại.
 - Đặt điểm kỳ vọng cho từng môn: trang gợi ý điểm cần đạt ở các cột chưa có điểm.
   Cột tỉ lệ thấp cần điểm cao hơn một chút, cột tỉ lệ cao cần thấp hơn một chút, nhưng không lệch nhiều
-  (chỉnh bằng hằng số `SPREAD` trong `app.js`), và không gợi ý điểm nào dưới 7 (`MIN_REQUIRED`).
+  (chỉnh bằng hằng số `SPREAD` trong `app.js`).
+- Khoá điểm 🔒: đánh dấu điểm chính thức đã biết. Điểm chưa khoá (ô vàng) là điểm dự đoán, vẫn được tính vào kết quả.
+- GPA tổng kỳ vọng: các môn đã chốt (mọi điểm đã khoá) giữ nguyên điểm, trang tính các môn còn lại cần trung bình bao nhiêu,
+  và có nút đặt mức đó làm điểm kỳ vọng cho từng môn.
 - Dữ liệu lưu trong trình duyệt (localStorage): đổi máy hoặc xoá dữ liệu trình duyệt sẽ mất dữ liệu.
 
 ## Cấu trúc

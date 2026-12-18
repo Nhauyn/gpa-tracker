@@ -126,6 +126,21 @@ td input { width: 80px; }
 
 .cell-need { font-weight: 600; color: var(--primary); }
 
+/* Điểm dự đoán (chưa khoá) và điểm đã khoá */
+td input.guess { background: #fefce8; border-color: #eab308; }
+tr.locked td input { background: #f3f4f6; color: var(--text); border-color: transparent; }
+.lock-btn { background: transparent; padding: 2px 6px; font-size: 1.05rem; }
+.lock-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.badge {
+  font-size: 0.8rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: var(--good);
+}
+.legend { font-size: 0.85rem; margin: 4px 0 0; }
+#apply-target-btn { margin-top: 8px; }
+
 .subject-footer label { font-weight: 600; }
 .subject-footer input { width: 90px; margin-left: 6px; }
 .subject-current { margin: 8px 0 4px; }

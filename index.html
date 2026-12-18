@@ -52,6 +52,14 @@
       <h2>Tổng kết</h2>
       <p class="overall">GPA tổng (thang 10): <span id="overall-gpa">--</span></p>
       <p id="overall-note" class="muted"></p>
+
+      <div class="subject-footer">
+        <label>GPA tổng kỳ vọng:
+          <input type="number" id="overall-target" min="0" max="10" step="any" placeholder="VD: 8">
+        </label>
+        <p id="overall-target-message" class="subject-message"></p>
+        <button type="button" id="apply-target-btn" class="secondary" hidden>Đặt mức này làm điểm kỳ vọng cho các môn chưa chốt</button>
+      </div>
     </section>
   </main>
 </body>
